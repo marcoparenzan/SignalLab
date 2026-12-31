@@ -7,6 +7,9 @@ scripts, in [PySharp](https://github.com/marcoparenzan/PySharp) (Python), C# or
 scenario. The chart is the `TimeSeriesChart` component of [PlotSharp](https://github.com/marcoparenzan/PlotSharp). Styled with
 Tailwind CSS.
 
+**Live demo: <https://signallab-marcoparenzan.azurewebsites.net>** (no assistant there, slower than a local run, and one
+simulation shared by all visitors).
+
 ![Dashboard](images/dashboard.png)
 
 ## Install and run
