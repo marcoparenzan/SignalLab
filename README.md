@@ -25,7 +25,8 @@ Open <http://localhost:5280>, choose a scenario, press **Play**. Details and the
 > The ScienceSharp packages come from <https://nuget.marcoparenzan.com> (see [NuGet.Config](NuGet.Config)).
 
 > **The application runs whatever code is typed in its editor, with the rights of your user, and has no authentication.** It
-> listens on `localhost` only. Do not expose it to a network.
+> listens on `localhost` only by default. The live demo is open on purpose; do not expose your own copy to a network unless
+> you accept that anyone who reaches it can run code on that machine.
 
 ## Scenarios
 
