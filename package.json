@@ -1,0 +1,12 @@
+{
+  "name": "signallab",
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i src/SignalLab/Styles/app.css -o src/SignalLab/wwwroot/app.css --minify",
+    "css:watch": "tailwindcss -i src/SignalLab/Styles/app.css -o src/SignalLab/wwwroot/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

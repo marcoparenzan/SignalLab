@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/SignalLab/SignalLab.csproj" />
+  <Project Path="src/SignalLab.Tests/SignalLab.Tests.csproj" />
+</Solution>

@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+
+<header class="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-2">
+    <span class="text-lg">Signal<b class="text-accent">Lab</b></span>
+    <nav class="flex gap-1">
+        <NavLink class="rounded-md px-2.5 py-1 text-muted no-underline" ActiveClass="bg-grid !text-ink" href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+        <NavLink class="rounded-md px-2.5 py-1 text-muted no-underline" ActiveClass="bg-grid !text-ink" href="series">Time series</NavLink>
+        <NavLink class="rounded-md px-2.5 py-1 text-muted no-underline" ActiveClass="bg-grid !text-ink" href="scripts">Scripts</NavLink>
+    </nav>
+    <RunBar />
+    <button class="btn-ghost" @onclick="() => assistant = !assistant">Assistant</button>
+</header>
+<div class="flex items-start">
+    <main class="min-w-0 flex-1 p-4">@Body</main>
+    <aside class="@(assistant ? "flex" : "hidden") fixed right-0 z-20 h-[calc(100vh-52px)] w-[min(360px,100vw)] flex-col border-l border-line bg-surface px-3.5 py-3 lg:sticky lg:top-[52px]">
+        <AssistantPanel />
+    </aside>
+</div>
+
+@code {
+    private bool assistant;
+}

@@ -1,0 +1,60 @@
+@inherits Refreshing
+@inject LabService Lab
+
+@{
+    var scripts = Lab.ScriptFiles().Where(f => !f.EndsWith("__init__.py", StringComparison.Ordinal)).ToList();
+}
+<div class="ml-auto flex flex-wrap items-center gap-1.5">
+    <select aria-label="Scenario" class="max-w-40" disabled="@Running" value="@Lab.Scenario.Id" @onchange="e => Lab.Select((string)e.Value!)">
+        @foreach (var s in Lab.Catalog.All())
+        {
+            <option value="@s.Id">@s.Name</option>
+        }
+    </select>
+    <label class="flex items-center gap-1 text-xs text-muted">simulate
+        <select aria-label="Simulator script" class="max-w-32 text-sm" disabled="@Running" value="@Lab.SimulatorFile" @onchange="e => Lab.SimulatorFile = (string)e.Value!">
+            @foreach (var f in scripts)
+            {
+                <option @key="f" value="@f" selected="@(f == Lab.SimulatorFile)">@f</option>
+            }
+        </select>
+    </label>
+    <label class="flex items-center gap-1 text-xs text-muted">detect
+        <select aria-label="Detector script" class="max-w-32 text-sm" value="@Lab.DetectorFile" @onchange="e => Lab.DetectorFile = (string)e.Value!">
+            @foreach (var f in scripts)
+            {
+                <option @key="f" value="@f" selected="@(f == Lab.DetectorFile)">@f</option>
+            }
+        </select>
+    </label>
+    <select aria-label="Speed" title="Simulated seconds per second" @bind="Lab.Speed">
+        <option value="60">60×</option>
+        <option value="600">600×</option>
+        <option value="3600">3600×</option>
+        <option value="0">instant</option>
+    </select>
+    @if (Running)
+    {
+        <button class="stop btn-danger" @onclick="Lab.Stop">■ Stop</button>
+    }
+    else
+    {
+        <button class="play btn-primary" title="Simulate and detect" @onclick="() => Lab.Start()">▶ Play</button>
+    }
+    <button title="Run the detector on the data received so far" disabled="@(Lab.Store.SampleCount == 0)" @onclick="() => Lab.AnalyzeAsync(forgetAlarms: true)">Detect</button>
+    <span class="min-w-20 text-right font-mono text-base">@(Lab.SimulatedTime is { } t ? Format.Clock(t) : "--:--:--")</span>
+    <div class="flex w-24 flex-col gap-0.5" title="@Hint">
+        <div class="meter" role="progressbar" aria-label="Simulation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)(Lab.Progress * 100))">
+            <i style="width:@Format.Percent(Lab.Progress)"></i>
+        </div>
+        <span class="progress-text truncate text-[10px] text-muted">@Hint</span>
+    </div>
+    <span class="state @Lab.State.ToString().ToLowerInvariant() min-w-14 text-xs @(Running ? "text-good" : Lab.State == RunState.Failed ? "text-critical" : "text-muted")">@Lab.State</span>
+</div>
+
+@code {
+    private bool Running => Lab.State == RunState.Running;
+
+    private string Hint => Lab.SimulatedTime is null ? "" : $"{Lab.Progress * 100:F0}%"
+        + (Running && Lab.SecondsLeft >= 1 ? $" · {Format.Duration(Lab.SecondsLeft)} left" : "");
+}

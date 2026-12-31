@@ -1,0 +1,19 @@
+{
+  "name": "Photovoltaic plant",
+  "description": "Four strings on one inverter, 05:00-21:00. Clouds are normal; arcing connector, lost string and inverter trip are not.",
+  "startHour": 5,
+  "durationHours": 16,
+  "stepSeconds": 30,
+  "seed": 7,
+  "toleranceSeconds": 120,
+  "signals": [
+    { "name": "pv/irradiance", "label": "Irradiance", "unit": "W/m2" },
+    { "name": "pv/dc_current", "label": "DC current", "unit": "A" },
+    { "name": "pv/dc_voltage", "label": "DC voltage", "unit": "V" },
+    { "name": "pv/ac_power", "label": "AC power", "unit": "kW" }
+  ],
+  "kpis": [
+    { "label": "Energy produced", "signal": "pv/ac_power", "aggregate": "integralHours", "unit": "kWh" },
+    { "label": "Peak power", "signal": "pv/ac_power", "aggregate": "max", "unit": "kW" }
+  ]
+}

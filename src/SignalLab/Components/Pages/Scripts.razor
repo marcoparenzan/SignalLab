@@ -1,0 +1,314 @@
+@page "/scripts"
+@inherits Refreshing
+@inject LabService Lab
+@inject EditorSession Session
+@inject IJSRuntime JS
+
+<PageTitle>SignalLab - Scripts</PageTitle>
+
+<div class="flex flex-col gap-3 md:flex-row">
+    <section class="card w-full shrink-0 md:w-60 !px-2">
+        <div class="mb-2 flex flex-wrap gap-1 text-xs">
+            <button title="New file in the selected folder" @onclick="NewFileAsync">+ File</button>
+            <button title="New folder" @onclick="NewFolderAsync">+ Folder</button>
+            <button disabled="@(selected is null)" @onclick="RenameAsync">Rename</button>
+            <button disabled="@(selected is null)" @onclick="DeleteAsync">Delete</button>
+        </div>
+        <div class="px-1 pb-1 font-mono text-xs text-muted">@Lab.Scenario.Id/</div>
+        <div role="tree">
+            @foreach (var f in Visible())
+            {
+                <button @key="f.Path" role="treeitem" class="tree-row @(f.Path == selected ? "selected" : "")" style="padding-left:@(f.Depth * 14 + 6)px" @onclick="() => ClickAsync(f)">
+                    <span class="w-3 text-muted">@(!f.IsFolder ? "" : Session.Collapsed.Contains(Key(f.Path)) ? "▸" : "▾")</span>
+                    <span class="truncate">@f.Name@(f.IsFolder ? "/" : "")</span>
+                    @if (f.Path == Lab.SimulatorFile)
+                    {
+                        <span class="badge">sim</span>
+                    }
+                    @if (f.Path == Lab.DetectorFile)
+                    {
+                        <span class="badge">detect</span>
+                    }
+                </button>
+            }
+        </div>
+        <form class="mt-4 flex gap-1 border-t border-line pt-3" @onsubmit="CreateScenarioAsync" @onsubmit:preventDefault>
+            <input class="min-w-0 flex-1" placeholder="New scenario" @bind="newScenario" @bind:event="oninput" />
+            <button disabled="@(Running || newScenario.Trim().Length == 0)">Create</button>
+        </form>
+    </section>
+
+    <section class="min-w-0 flex-1">
+        <div class="filters">
+            <button disabled="@(Current is null)" title="Ctrl+S" @onclick="SaveAsync">Save</button>
+            <button disabled="@(!Tabs.Any(t => t.Dirty))" @onclick="() => SaveAll()">Save all</button>
+            <button disabled="@(!CurrentIsScript)" @onclick="CheckAsync">Check</button>
+            <span class="mx-1 h-6 border-l border-line"></span>
+            <button class="btn-primary" disabled="@(Running || !CurrentIsScript)" title="Run this file as simulator and watch it with @Lab.DetectorFile" @onclick="() => SimulateAsync(true)">▶ Simulate + detect</button>
+            <button disabled="@(Running || !CurrentIsScript)" title="Run this file as simulator, without detection" @onclick="() => SimulateAsync(false)">Simulate only</button>
+            <button disabled="@(!CurrentIsScript)" title="Run this file on the data received so far" @onclick="DetectAsync">Detect with this</button>
+            <span class="flex-1"></span>
+            <button class="btn-ghost text-xs" disabled="@(!CurrentIsScript || Running)" @onclick="() => SetDefault(true)">Set as simulator</button>
+            <button class="btn-ghost text-xs" disabled="@(!CurrentIsScript || Running)" @onclick="() => SetDefault(false)">Set as detector</button>
+        </div>
+        <p class="muted mono !mb-2 min-h-5">@message</p>
+
+        <div class="flex flex-wrap gap-0.5">
+            @foreach (var t in Tabs)
+            {
+                <span @key="t" class="file-tab @(t == Current ? "on" : "")">
+                    <button title="@t.Path" @onclick="() => ActivateAsync(t.Path)">@t.Name@(t.Dirty ? " ●" : "")</button>
+                    <button title="Close" @onclick="() => CloseAsync(t)">×</button>
+                </span>
+            }
+        </div>
+        <StandaloneCodeEditor @ref="editor" Id="editor" CssClass="editor" ConstructionOptions="Options" OnDidInit="InitializedAsync" OnDidChangeModelContent="_ => ChangedAsync()" />
+
+        @if (Lab.Error is { } error)
+        {
+            <pre class="error">@error</pre>
+        }
+        @if (Lab.DetectorError is { } detectorError)
+        {
+            <pre class="error">@detectorError</pre>
+        }
+        <h2>Output</h2>
+        <pre class="log">@(Lab.Log.Length > 0 ? Lab.Log : "print(...) output appears here.")</pre>
+    </section>
+</div>
+
+@code {
+    private StandaloneCodeEditor editor = null!;
+    private EditorTab? shown;
+    private string? selected;
+    private bool selectedIsFolder;
+    private string message = "";
+    private string newScenario = "";
+    private bool ready, switching;
+
+    private string Scenario => Lab.Scenario.Id;
+    private bool Running => Lab.State == RunState.Running;
+    private IEnumerable<EditorTab> Tabs => Session.Tabs.Where(t => t.Scenario == Scenario);
+    private EditorTab? Current => Tabs.FirstOrDefault(t => t.Path == Session.Active.GetValueOrDefault(Scenario)) ?? Tabs.FirstOrDefault();
+    private bool CurrentIsScript => Current is { } t && Lab.IsScript(t.Path);
+    private string Key(string path) => $"{Scenario}/{path}";
+
+    private StandaloneEditorConstructionOptions Options(StandaloneCodeEditor _) => new()
+    {
+        AutomaticLayout = true, Language = "python", Theme = "vs-dark", FontSize = 14,
+        Minimap = new EditorMinimapOptions { Enabled = false }, ScrollBeyondLastLine = false,
+    };
+
+    private IEnumerable<FileEntry> Visible() => Lab.Catalog.Files(Scenario).Where(f =>
+    {
+        var parts = f.Path.Split('/');
+        return !Enumerable.Range(1, parts.Length - 1).Any(n => Session.Collapsed.Contains(Key(string.Join('/', parts[..n]))));
+    });
+
+    private async Task InitializedAsync()
+    {
+        ready = true;
+        await editor.AddCommand((int)KeyMod.CtrlCmd | (int)KeyCode.KeyS, _ => InvokeAsync(async () => { await SaveAsync(); StateHasChanged(); }));
+        await ShowScenarioAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>The first time, a scenario opens with its default simulator and detector.</summary>
+    private async Task ShowScenarioAsync()
+    {
+        selected = null;
+        if (!Tabs.Any())
+        {
+            Open(Lab.DetectorFile);
+            Open(Lab.SimulatorFile);
+        }
+        await ShowAsync();
+    }
+
+    private void Open(string path)
+    {
+        if (!Tabs.Any(t => t.Path == path))
+        {
+            try
+            {
+                if (Lab.Catalog.Read(Scenario, path) is not { } text) return;
+                Session.Tabs.Add(new EditorTab { Scenario = Scenario, Path = path, Text = text, Saved = text });
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException) { message = e.Message; return; }
+        }
+        Session.Active[Scenario] = path;
+    }
+
+    /// <summary>Puts the active tab in the editor. A file without local changes is read again from disk.</summary>
+    private async Task ShowAsync()
+    {
+        if (!ready) return;
+        var tab = Current;
+        if (tab is { Dirty: false } && Lab.Catalog.Exists(tab.Scenario, tab.Path)) tab.Text = tab.Saved = Lab.Catalog.Read(tab.Scenario, tab.Path)!;
+        switching = true;
+        shown = tab;
+        var model = await editor.GetModel();
+        await BlazorMonaco.Editor.Global.SetModelLanguage(JS, model, Path.GetExtension(tab?.Path ?? "") switch
+        {
+            ".py" => "python", ".csx" or ".cs" => "csharp", ".m" => "matlab", ".json" => "json", ".md" => "markdown", _ => "plaintext",
+        });
+        await editor.SetValue(tab?.Text ?? "");
+        await editor.UpdateOptions(new EditorUpdateOptions { ReadOnly = tab is null });
+        switching = false;
+    }
+
+    private async Task ChangedAsync()
+    {
+        if (switching || shown is null) return;
+        var tab = shown;
+        var text = await editor.GetValue();
+        if (!switching && tab == shown) tab.Text = text;
+    }
+
+    private async Task ActivateAsync(string path)
+    {
+        Open(path);
+        await ShowAsync();
+    }
+
+    private async Task ClickAsync(FileEntry f)
+    {
+        selected = f.Path;
+        selectedIsFolder = f.IsFolder;
+        if (!f.IsFolder) await ActivateAsync(f.Path);
+        else if (!Session.Collapsed.Remove(Key(f.Path))) Session.Collapsed.Add(Key(f.Path));
+    }
+
+    private async Task CloseAsync(EditorTab tab)
+    {
+        if (tab.Dirty && !await JS.InvokeAsync<bool>("confirm", $"Discard the unsaved changes of {tab.Path}?")) return;
+        Session.Tabs.Remove(tab);
+        await ShowAsync();
+    }
+
+    private bool Save(EditorTab tab)
+    {
+        try
+        {
+            Lab.Catalog.Write(tab.Scenario, tab.Path, tab.Text);
+            tab.Saved = tab.Text;
+            if (tab.Path == ScenarioCatalog.Manifest) Lab.ReloadScenario();
+            message = $"{tab.Path} saved";
+            return true;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException) { message = e.Message; return false; }
+    }
+
+    private async Task SaveAsync()
+    {
+        await ChangedAsync();
+        if (Current is { } tab) Save(tab);
+    }
+
+    /// <summary>Saves every changed file of the scenario: a script can import any of them.</summary>
+    private bool SaveAll() => Tabs.Where(t => t.Dirty).ToList().All(Save);
+
+    private async Task CheckAsync()
+    {
+        await ChangedAsync();
+        if (Current is { } tab) message = await Lab.CheckAsync(tab.Path, tab.Text);
+    }
+
+    private async Task SimulateAsync(bool detect)
+    {
+        await ChangedAsync();
+        if (Current is not { } tab || !SaveAll()) return;
+        Lab.Start(tab.Path, detect);
+        message = detect ? $"simulating {tab.Path}, detecting with {Lab.DetectorFile}" : $"simulating {tab.Path}";
+    }
+
+    private async Task DetectAsync()
+    {
+        await ChangedAsync();
+        if (Current is not { } tab || !SaveAll()) return;
+        message = await Lab.AnalyzeAsync(tab.Path, forgetAlarms: true) ?? "";
+    }
+
+    private void SetDefault(bool simulator)
+    {
+        if (Current is not { } tab) return;
+        try
+        {
+            Lab.SetDefault(tab.Path, simulator);
+            message = $"{tab.Path} is the {(simulator ? "simulator" : "detector")} of the scenario";
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or System.Text.Json.JsonException) { message = e.Message; }
+    }
+
+    /// <summary>The folder new items go to: the selected one, or that of the selected file.</summary>
+    private string Parent => selected is null ? "" : selectedIsFolder ? selected + "/" : selected[..(selected.LastIndexOf('/') + 1)];
+
+    private async Task<string?> AskAsync(string question, string value)
+    {
+        var answer = await JS.InvokeAsync<string?>("prompt", question, value);
+        return string.IsNullOrWhiteSpace(answer) ? null : answer.Trim();
+    }
+
+    private async Task NewFileAsync()
+    {
+        if (await AskAsync("New file (.py, .csx, .m, .json, .md, .csv …)", Parent + "script.py") is not { } path) return;
+        if (!Try(() => Lab.Catalog.CreateFile(Scenario, path))) return;
+        selected = path;
+        selectedIsFolder = false;
+        await ActivateAsync(path);
+    }
+
+    private async Task NewFolderAsync()
+    {
+        if (await AskAsync("New folder", Parent + "lib") is { } path) Try(() => Lab.Catalog.CreateFolder(Scenario, path));
+    }
+
+    private async Task RenameAsync()
+    {
+        if (selected is not { } from || await AskAsync("Rename or move to", from) is not { } to || to == from) return;
+        if (!Try(() => Lab.Catalog.Rename(Scenario, from, to))) return;
+        foreach (var tab in Tabs.Where(t => t.Path == from || t.Path.StartsWith(from + "/")).ToList())
+        {
+            var path = to + tab.Path[from.Length..];
+            if (Session.Active.GetValueOrDefault(Scenario) == tab.Path) Session.Active[Scenario] = path;
+            tab.Path = path;
+        }
+        if (Lab.SimulatorFile == from) Lab.SimulatorFile = to;
+        if (Lab.DetectorFile == from) Lab.DetectorFile = to;
+        selected = to;
+        await ShowAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (selected is not { } path || !await JS.InvokeAsync<bool>("confirm", $"Move {path} to the trash (scenarios/.trash)?")) return;
+        if (!Try(() => Lab.Catalog.Delete(Scenario, path))) return;
+        Session.Tabs.RemoveAll(t => t.Scenario == Scenario && (t.Path == path || t.Path.StartsWith(path + "/")));
+        selected = null;
+        await ShowAsync();
+    }
+
+    private async Task CreateScenarioAsync()
+    {
+        if (Running || !Try(() => Lab.Select(Lab.Catalog.Create(newScenario).Id))) return;
+        newScenario = "";
+        await ShowScenarioAsync();
+    }
+
+    private bool Try(Action action)
+    {
+        try
+        {
+            action();
+            message = "";
+            return true;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException) { message = e.Message; return false; }
+    }
+
+    protected override async Task TickAsync()
+    {
+        // The scenario can be changed from the top bar.
+        if (ready && !switching && (shown?.Scenario ?? Scenario) != Scenario) await ShowScenarioAsync();
+    }
+}

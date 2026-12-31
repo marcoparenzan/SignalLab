@@ -1,0 +1,22 @@
+{
+  "name": "Production line",
+  "description": "One 8 hour shift with a main motor: a jam, a worn bearing, an overheating, a planned break. With OEE.",
+  "startHour": 6,
+  "durationHours": 8,
+  "stepSeconds": 5,
+  "seed": 11,
+  "toleranceSeconds": 120,
+  "idealCycleSeconds": 4.5,
+  "signals": [
+    { "name": "motor/current", "label": "Motor current", "unit": "A" },
+    { "name": "motor/vibration", "label": "Vibration", "unit": "mm/s" },
+    { "name": "motor/temperature", "label": "Temperature", "unit": "C" },
+    { "name": "line/running", "label": "Line running", "unit": "0/1" },
+    { "name": "line/pieces", "label": "Pieces", "unit": "pcs" },
+    { "name": "line/scrap", "label": "Scrap", "unit": "pcs" }
+  ],
+  "kpis": [
+    { "label": "Pieces made", "signal": "line/pieces", "aggregate": "last", "unit": "pcs" },
+    { "label": "Scrap", "signal": "line/scrap", "aggregate": "last", "unit": "pcs" }
+  ]
+}

@@ -1,0 +1,111 @@
+@page "/series"
+@inherits Refreshing
+@inject LabService Lab
+
+<PageTitle>SignalLab - Time series</PageTitle>
+
+<div class="filters">
+    @for (var i = 0; i < signals.Count; i++)
+    {
+        var name = signals[i];
+        <label class="chip">
+            <input type="checkbox" checked="@selected.Contains(name)" @onchange="e => Toggle(name, (bool)e.Value!)" />
+            <i style="background: var(--series-@(i % 8 + 1))"></i>@Lab.Scenario.Info(name).Label
+        </label>
+    }
+</div>
+<div class="filters">
+    <label><input type="checkbox" @bind="stacked" /> Stacked panels</label>
+    <label><input type="checkbox" @bind="showAlarms" /> Alarms</label>
+    <label><input type="checkbox" @bind="showTruth" /> Injected anomalies</label>
+    <label>Score of
+        <select @bind="scoreSignal">
+            <option value="">none</option>
+            @foreach (var s in Lab.Scores)
+            {
+                <option value="@s.Signal">@Lab.Scenario.Info(s.Signal).Label</option>
+            }
+        </select>
+    </label>
+    <button class="btn-ghost" @onclick="() => chart.ResetZoomAsync()">Reset zoom</button>
+</div>
+
+@if (signals.Count == 0)
+{
+    <div class="card"><p>No data yet: press <b>Play</b>.</p></div>
+}
+<div class="card !overflow-hidden !p-1 @(signals.Count == 0 ? "hidden" : "")">
+    <TimeSeriesChart @ref="chart" Series="BuildSeries()" Stacked="stacked" Score="BuildScore()" Axis="TimeAxis.Clock" />
+</div>
+
+<h2>Outliers on the selected signals</h2>
+<div class="card"><AlarmList Alarms="Lab.Alarms.Where(a => selected.Contains(a.Signal)).ToList()" /></div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "alarm")] public int? AlarmId { get; set; }
+
+    private readonly HashSet<string> selected = new(StringComparer.OrdinalIgnoreCase);
+    private TimeSeriesChart chart = null!;
+    private List<string> signals = [];
+    private string scenarioShown = "";
+    private string scoreSignal = "";
+    private bool stacked, showAlarms = true, showTruth;
+    private int? focused;
+
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(1);
+
+    protected override void OnInitialized() => Synchronize();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        base.OnAfterRender(firstRender);
+        if (AlarmId is not { } id || id == focused) return;
+        focused = id;
+        if (Lab.Alarms.FirstOrDefault(a => a.Id == id) is not { } alarm) return;
+        selected.Add(alarm.Signal);
+        if (Lab.Scores.Any(s => s.Signal == alarm.Signal)) scoreSignal = alarm.Signal;
+        StateHasChanged();
+        // The chart is a child: it is ready one turn after the first render.
+        await Task.Delay(250);
+        var margin = Math.Max(1800, (alarm.End - alarm.Start) * 1.5);
+        await chart.ZoomAsync(alarm.Start - margin, alarm.End + margin);
+    }
+
+    protected override Task TickAsync()
+    {
+        Synchronize();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Selects the signals of a new scenario; line counters are left off.</summary>
+    private void Synchronize()
+    {
+        var order = Lab.Scenario.Signals.Select(s => s.Name).ToList();
+        signals = [.. Lab.Store.Signals.OrderBy(s => order.IndexOf(s) is var i && i >= 0 ? i : int.MaxValue)];
+        if (scenarioShown == Lab.Scenario.Id || signals.Count == 0) return;
+        scenarioShown = Lab.Scenario.Id;
+        selected.Clear();
+        foreach (var s in signals.Where(s => !s.StartsWith("line/", StringComparison.OrdinalIgnoreCase)).Take(4)) selected.Add(s);
+        scoreSignal = "";
+    }
+
+    private void Toggle(string signal, bool on)
+    {
+        if (on) selected.Add(signal);
+        else selected.Remove(signal);
+    }
+
+    private IReadOnlyList<ChartSeries> BuildSeries() => [.. signals.Select((name, index) => (name, index)).Where(s => selected.Contains(s.name)).Select(s =>
+    {
+        var info = Lab.Scenario.Info(s.name);
+        var data = Lab.Store.Get(s.name);
+        var bands = new List<ChartBand>();
+        if (showAlarms) bands.AddRange(Lab.Alarms.Where(a => a.Signal == s.name).Select(a => new ChartBand(a.Start, a.End + Lab.Scenario.StepSeconds)));
+        if (showTruth) bands.AddRange(Lab.Store.Truths.Where(t => t.Signal == s.name).Select(t => new ChartBand(t.Start, t.End, BandKind.Reference)));
+        return new ChartSeries(info.Label, data?.Times ?? [], data?.Values ?? []) { Unit = info.Unit, Color = s.index % 8 + 1, Bands = bands };
+    })];
+
+    private ChartScore? BuildScore() => Lab.Scores.FirstOrDefault(s => s.Signal == scoreSignal) is { } score
+        ? new ChartScore("Score " + Lab.Scenario.Info(score.Signal).Label, score.Times, score.Values, score.Enter, score.Exit)
+        : null;
+}

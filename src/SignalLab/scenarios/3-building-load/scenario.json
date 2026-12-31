@@ -1,0 +1,18 @@
+{
+  "name": "Building absorption",
+  "description": "Four days of a small building: the daily profile is normal, a load left on at night, inrush peaks and a voltage sag are not.",
+  "startHour": 0,
+  "durationHours": 96,
+  "stepSeconds": 120,
+  "seed": 23,
+  "toleranceSeconds": 600,
+  "signals": [
+    { "name": "load/current", "label": "Current", "unit": "A" },
+    { "name": "load/voltage", "label": "Voltage", "unit": "V" },
+    { "name": "load/power", "label": "Power", "unit": "kW" }
+  ],
+  "kpis": [
+    { "label": "Energy absorbed", "signal": "load/power", "aggregate": "integralHours", "unit": "kWh" },
+    { "label": "Peak current", "signal": "load/current", "aggregate": "max", "unit": "A" }
+  ]
+}

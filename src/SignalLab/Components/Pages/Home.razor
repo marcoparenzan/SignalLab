@@ -1,0 +1,82 @@
+@page "/"
+@inherits Refreshing
+@inject LabService Lab
+
+<PageTitle>SignalLab - Dashboard</PageTitle>
+
+<h1>@Lab.Scenario.Name</h1>
+<p class="muted">@Lab.Scenario.Description</p>
+
+@if (Lab.Error is { } error)
+{
+    <pre class="error">@error</pre>
+}
+@if (Lab.DetectorError is { } detectorError)
+{
+    <pre class="error">Detector: @detectorError</pre>
+}
+
+@if (Lab.Store.SampleCount == 0)
+{
+    <div class="card"><p>Press <b>Play</b>: the simulator script runs, publishes on the MQTT broker inside this application (port @Lab.BrokerPort), and the detector script watches what arrives.</p></div>
+}
+else
+{
+    var k = Lab.Kpis();
+    <div class="tiles">
+        <div class="tile @(k.ActiveAlarms > 0 ? "alert" : "")">
+            <span class="label">Active alarms</span>
+            <span class="value">@k.ActiveAlarms</span>
+            <span class="sub">@(k.ActiveAlarms > 0 ? "▲ something is happening now" : "● nothing open")</span>
+        </div>
+        <div class="tile">
+            <span class="label">Outliers found</span>
+            <span class="value">@k.Alarms</span>
+            <span class="sub">@Format.Duration(k.AlarmSeconds) in alarm</span>
+        </div>
+        @if (k.Oee is { } oee)
+        {
+            <div class="tile wide">
+                <span class="label">OEE</span>
+                <span class="value">@Format.Percent(oee.Value)</span>
+                <div class="meters">
+                    @foreach (var (name, value) in new[] { ("Availability", oee.Availability), ("Performance", oee.Performance), ("Quality", oee.Quality) })
+                    {
+                        <span>@name</span><span class="meter"><i style="width:@Format.Percent(value)"></i></span><span class="num">@Format.Percent(value)</span>
+                    }
+                </div>
+            </div>
+            <div class="tile">
+                <span class="label">Line stops</span>
+                <span class="value">@oee.Stops</span>
+                <span class="sub">@Format.Duration(oee.DowntimeSeconds) of downtime</span>
+            </div>
+        }
+        @foreach (var v in k.Scenario)
+        {
+            <div class="tile">
+                <span class="label">@v.Label</span>
+                <span class="value">@Format.Number(v.Value, v.Unit == "pcs" ? "N0" : "N1") <small>@v.Unit</small></span>
+            </div>
+        }
+        <div class="tile" title="Compared with the anomalies the simulator declares; the detector never sees them.">
+            <span class="label">Detector recall</span>
+            <span class="value">@(k.Quality.Injected > 0 ? Format.Percent(k.Quality.Recall) : "–")</span>
+            <span class="sub">precision @(k.Quality.Detected > 0 ? Format.Percent(k.Quality.Precision) : "–") · @k.Quality.Injected injected</span>
+        </div>
+        <div class="tile">
+            <span class="label">Samples via MQTT</span>
+            <span class="value">@Lab.Store.SampleCount.ToString("N0", CultureInfo.InvariantCulture)</span>
+            <span class="sub mono">@Lab.LastTopic</span>
+        </div>
+    </div>
+
+    <h2>Notifications</h2>
+    <div class="card"><AlarmList Alarms="Lab.Alarms" /></div>
+}
+
+@if (Lab.Log.Length > 0)
+{
+    <h2>Script output</h2>
+    <pre class="log">@Lab.Log</pre>
+}

@@ -1,0 +1,31 @@
+@inject LabService Lab
+
+@if (Alarms.Count == 0)
+{
+    <p class="muted">No alarms yet.</p>
+}
+else
+{
+    <table class="alarms">
+        <thead><tr><th>Severity</th><th>Start</th><th>Duration</th><th>Signal</th><th>Message</th><th class="num">Value</th><th class="num">Score</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var a in Alarms)
+            {
+                <tr @key="a.Id" class="@(a.Active ? "active" : "")">
+                    <td><span class="severity @a.Severity">@Format.Icon(a.Severity)</span> @a.Severity</td>
+                    <td class="mono">@Format.Clock(a.Start)</td>
+                    <td>@(a.Active ? "open" : Format.Duration(a.End - a.Start + Lab.Scenario.StepSeconds))</td>
+                    <td class="mono">@a.Signal</td>
+                    <td>@a.Message</td>
+                    <td class="num">@Format.Number(a.PeakValue, "N2")</td>
+                    <td class="num">@Format.Number(a.PeakScore)</td>
+                    <td><a href="series?alarm=@a.Id">drill down</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Alarm> Alarms { get; set; } = [];
+}

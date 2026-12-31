@@ -1,0 +1,50 @@
+@inject AssistantService Assistant
+
+<h2 class="!mt-0">Assistant</h2>
+@if (!Assistant.Available)
+{
+    <p class="muted">Not configured. Set <span class="mono">Assistant:ConfigPath</span> or endpoint, key and model: see USAGE.md.</p>
+}
+else
+{
+    <p class="muted">@Assistant.Model · each question sends the current KPIs, alarms, statistics and detector script to your Azure AI Foundry endpoint.</p>
+}
+<div class="flex flex-1 flex-col gap-2 overflow-y-auto">
+    @foreach (var m in history)
+    {
+        <div class="message @m.Role">@m.Content</div>
+    }
+    @if (busy)
+    {
+        <div class="message assistant muted">thinking…</div>
+    }
+</div>
+<div class="my-2 flex flex-wrap gap-1.5">
+    @foreach (var q in Questions)
+    {
+        <button class="btn-ghost text-xs" disabled="@(busy || !Assistant.Available)" @onclick="() => SendAsync(q)">@q</button>
+    }
+</div>
+<form class="flex gap-1.5" @onsubmit="() => SendAsync(question)" @onsubmit:preventDefault>
+    <input class="min-w-0 flex-1" placeholder="Ask what is happening" @bind="question" @bind:event="oninput" />
+    <button disabled="@(busy || !Assistant.Available)">Send</button>
+</form>
+
+@code {
+    private static readonly string[] Questions = ["Che cosa sta succedendo?", "Perché è scattato l'ultimo allarme?", "What should I check first?"];
+    private readonly List<ChatMessage> history = [];
+    private string question = "";
+    private bool busy;
+
+    private async Task SendAsync(string text)
+    {
+        if (busy || string.IsNullOrWhiteSpace(text)) return;
+        history.Add(new ChatMessage("user", text.Trim()));
+        question = "";
+        busy = true;
+        StateHasChanged();
+        var answer = await Assistant.AskAsync(history);
+        history.Add(new ChatMessage("assistant", answer));
+        busy = false;
+    }
+}

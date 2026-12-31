@@ -1,0 +1,7 @@
+<Project>
+  <!-- Keeps bin/obj out of the sources on the author's machine; elsewhere the .NET defaults apply. -->
+  <PropertyGroup Condition="Exists('D:\Dev\BuildArtifacts')">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>D:\Dev\BuildArtifacts\SignalLab</ArtifactsPath>
+  </PropertyGroup>
+</Project>
