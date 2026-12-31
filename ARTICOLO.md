@@ -2,10 +2,9 @@
 
 *L'articolo dell'ultimo dell'anno, con il codice.*
 
-Se nel 2027 dovessi dedicarmi a un solo progetto, sarebbe questo. Perché? Ci ho messo tanto a creare il framework
-ScienceSharp.
+Se nel 2027 dovessi dedicarmi a un solo progetto, sarebbe questo. Perché ci ho messo tanto a creare il framework ScienceSharp?
 
-Se decidessimo di basarci sulla triade "cosa, come, perché", ScienceSharp è il **come**. Il **cosa** è un'analisi formale
+Se decidessimo di basarci sul Golden Circle di Simon Sinek "cosa, come, perché", ScienceSharp è il **come**. Il **cosa** è un'analisi formale
 delle time series, cioè delle metriche derivate dalle letture IoT dei dispositivi. Il **perché** sono i KPI: il punto di
 partenza, il motivo per cui si fa un'analisi, cioè dare risposte alle domande che l'azienda fa a noi, presunti esperti.
 
@@ -326,14 +325,16 @@ Il codice è su GitHub: [github.com/marcoparenzan/SignalLab](https://github.com/
 dotnet run --project src/SignalLab -c Release
 ```
 
-Poi <http://localhost:5280>, scenario, Play. Una nota: l'applicazione esegue il codice che scrivi nell'editor, quindi gira in
-locale e lì deve restare.
+Poi <http://localhost:5280>, scenario, Play.
+
+Oppure provala online: [signallab-marcoparenzan.azurewebsites.net](https://signallab-marcoparenzan.azurewebsites.net). È una demo
+senza assistente, più lenta che in locale, e la simulazione è una sola, condivisa fra tutti i visitatori. Una nota se la
+installi per conto tuo: l'applicazione esegue il codice scritto nell'editor e non ha un login.
 
 ## Chi ve lo sta dicendo?
 
 Un programmatore .NET che fino a oggi era sostanzialmente incapace di mettere a terra un intero processo end-to-end. Adesso,
-con ScienceSharp, è possibile. Come il resto di ScienceSharp, l'ho costruito con Claude: io ho messo gli obiettivi e gli
-scenari.
+con ScienceSharp, è possibile.
 
 Ovviamente mancano altri pezzi, sia ben chiaro. Ma ci sto già lavorando: gli scenari, l'infrastruttura IoT, il gateway e
 altre cosette che sto preparando. Il vero valore che il cliente riconosce, però, sono le risposte alle sue domande.
